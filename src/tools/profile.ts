@@ -38,11 +38,18 @@ export function registerProfileTools(
     async ({ timeRange, limit, includeRecent }) =>
       runTool(async () => {
         const range: TimeRange = timeRange;
+        const warnings: string[] = [];
         const [profile, topArtists, topTracks, recentlyPlayed] = await Promise.all([
           spotifyClient.getMe(),
           spotifyClient.getTopArtists(range, limit),
           spotifyClient.getTopTracks(range, limit),
-          includeRecent ? spotifyClient.getRecentlyPlayed(limit) : Promise.resolve([]),
+          includeRecent
+            ? spotifyClient.getRecentlyPlayed(limit).catch((err: unknown) => {
+                const msg = err instanceof Error ? err.message : String(err);
+                warnings.push(`recentlyPlayed unavailable: ${msg}`);
+                return [];
+              })
+            : Promise.resolve([]),
         ]);
 
         const genreCounts = new Map<string, number>();
@@ -64,6 +71,7 @@ export function registerProfileTools(
           topArtists,
           topTracks,
           ...(includeRecent ? { recentlyPlayed } : {}),
+          ...(warnings.length > 0 ? { warnings } : {}),
         };
       }),
   );
