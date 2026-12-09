@@ -197,4 +197,77 @@ describe('SpotifyClient', () => {
       currentTrack: null,
     });
   });
+
+  it('uses /playlists/{id}/items for playlist item read, add, remove, and reorder', async () => {
+    const nowMs = 1_700_000_000_000;
+    const tokenStore = await createTempTokenStore({
+      accessToken: 'valid-access',
+      refreshToken: 'refresh-1',
+      expiresAt: nowMs + 3_600_000,
+      tokenType: 'Bearer',
+      scope: '',
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ snapshot_id: 'snap-1' }), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            total: 2,
+            items: [
+              {
+                added_at: '2026-12-01T00:00:00Z',
+                item: {
+                  id: 't1',
+                  uri: 'spotify:track:t1',
+                  name: 'Track One',
+                  artists: [{ id: 'a1', name: 'Artist One', uri: 'spotify:artist:a1' }],
+                  album: { name: 'Album One', release_date: '2025-01-01' },
+                  duration_ms: 180000,
+                },
+              },
+              {
+                added_at: '2026-12-02T00:00:00Z',
+                track: {
+                  id: 't2',
+                  uri: 'spotify:track:t2',
+                  name: 'Track Two',
+                  artists: [{ id: 'a2', name: 'Artist Two', uri: 'spotify:artist:a2' }],
+                  album: { name: 'Album Two', release_date: '2025-02-01' },
+                  duration_ms: 200000,
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ snapshot_id: 'snap-2' }), { status: 201 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ snapshot_id: 'snap-3' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ snapshot_id: 'snap-4' }), { status: 200 }));
+
+    const client = new SpotifyClient({
+      clientId: 'client-123',
+      tokenStore,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      now: () => nowMs,
+    });
+
+    const tracks = await client.getPlaylistTracks('pl-1');
+    expect(tracks.items.map((t) => t.uri)).toEqual(['spotify:track:t1', 'spotify:track:t2']);
+
+    await client.addTracksToPlaylist('pl-1', ['spotify:track:t3']);
+    await client.removeTracksFromPlaylist('pl-1', [{ uri: 'spotify:track:t1' }], 'snap-2');
+    await client.reorderPlaylistItems('pl-1', { rangeStart: 0, insertBefore: 2 });
+
+    expect(fetchMock.mock.calls[1]?.[0]).toContain('/playlists/pl-1/items');
+    expect(fetchMock.mock.calls[2]?.[0]).toContain('/playlists/pl-1/items');
+    expect(fetchMock.mock.calls[3]?.[0]).toContain('/playlists/pl-1/items');
+    expect(JSON.parse(String(fetchMock.mock.calls[3]?.[1]?.body))).toEqual({
+      items: [{ uri: 'spotify:track:t1' }],
+      snapshot_id: 'snap-2',
+    });
+    expect(fetchMock.mock.calls[4]?.[0]).toContain('/playlists/pl-1/items');
+  });
 });
