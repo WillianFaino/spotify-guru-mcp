@@ -505,15 +505,20 @@ export class SpotifyClient {
     do {
       const page = await this.request<{
         total: number;
-        items: Array<{ added_at?: string; track: RawSpotifyTrack | null }>;
-      }>('GET', `/playlists/${encodeURIComponent(playlistId)}/tracks`, {
+        items: Array<{
+          added_at?: string;
+          item?: RawSpotifyTrack | null;
+          track?: RawSpotifyTrack | null;
+        }>;
+      }>('GET', `/playlists/${encodeURIComponent(playlistId)}/items`, {
         query: { limit, offset },
       });
 
       total = page.total;
       page.items.forEach((entry, index) => {
-        if (entry.track && entry.track.uri) {
-          items.push(mapPlaylistTrack(entry.track, offset + index, entry.added_at));
+        const track = entry.item ?? entry.track;
+        if (track && track.uri) {
+          items.push(mapPlaylistTrack(track, offset + index, entry.added_at));
         }
       });
 
@@ -564,7 +569,7 @@ export class SpotifyClient {
       }
       const res = await this.request<{ snapshot_id: string }>(
         'POST',
-        `/playlists/${encodeURIComponent(playlistId)}/tracks`,
+        `/playlists/${encodeURIComponent(playlistId)}/items`,
         { body },
       );
       lastSnapshotId = res.snapshot_id;
@@ -580,13 +585,13 @@ export class SpotifyClient {
     let currentSnapshot = snapshotId;
     for (let i = 0; i < tracks.length; i += 100) {
       const chunk = tracks.slice(i, i + 100);
-      const body: Record<string, unknown> = { tracks: chunk };
+      const body: Record<string, unknown> = { items: chunk };
       if (currentSnapshot) {
         body.snapshot_id = currentSnapshot;
       }
       const res = await this.request<{ snapshot_id: string }>(
         'DELETE',
-        `/playlists/${encodeURIComponent(playlistId)}/tracks`,
+        `/playlists/${encodeURIComponent(playlistId)}/items`,
         { body },
       );
       currentSnapshot = res.snapshot_id;
@@ -614,7 +619,7 @@ export class SpotifyClient {
 
     const res = await this.request<{ snapshot_id: string }>(
       'PUT',
-      `/playlists/${encodeURIComponent(playlistId)}/tracks`,
+      `/playlists/${encodeURIComponent(playlistId)}/items`,
       { body },
     );
     return { snapshotId: res.snapshot_id };
